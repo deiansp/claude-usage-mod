@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: plugin checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Point Claude Code at Git Bash
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo 'CLAUDE_CODE_GIT_BASH_PATH=C:\Program Files\Git\bin\bash.exe' >> "$GITHUB_ENV"
+
+      # `claude plugin test` runs the mod on a fake engine: no login, no API key, no request to Anthropic.
+      # The version is pinned, so a new Claude Code release cannot change the result for an unchanged mod.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.353
+
+      - name: Validate the plugin
+        run: claude plugin validate .
+
+      - name: Plugin tests
+        run: claude plugin test .
+
+      - name: Shell scripts parse
+        shell: bash
+        run: for f in bin/*.sh; do bash -n "$f"; done

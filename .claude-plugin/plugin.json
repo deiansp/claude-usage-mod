@@ -1,6 +1,6 @@
 {
   "name": "usage",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Prompt-cache countdown, 5-hour limit, weekly limit, weekly Fable limit, reset countdown (or the Enterprise monthly spend), 1Password requests used (optional) and context % in the band above the chat text field.",
   "author": {
     "name": "Deian Petkov"

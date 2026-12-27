@@ -48,10 +48,10 @@ What 0.19.0 changed against 0.17.0, and how each change was checked. How the mod
 
 ## Known limits
 
-1. Two logins of the same account type on one machine share one copy of the figures (see "Shared fetch" in the README).
+1. Two logins of the same account type on one machine share one copy of the figures (see "Two logins on one computer" in the README).
 2. While sessions on an older version are open, they write the shared copy without the 5-hour figures, so the 5-hour group can come and go until every session is reloaded.
 3. The line is about 95 characters long; it was not looked at in a narrow window.
-4. Four tests (the three that run `op`, and "a busy store while drawing") pass only in a clone under `/Users/<name>`, `/home/<name>` or `/root`: elsewhere the mod finds no home folder and never runs `op`. Seen in a copy under a temp folder: these four fail, the others pass.
+4. Four tests (the three that run `op`, and "a busy store while drawing") pass only in a clone under `/Users/<name>`, `/home/<name>` or `/root`: elsewhere the mod finds no home folder and never runs `op`. Seen in a copy under a temp folder: these four fail, the others pass. Since 0.20.0 they step aside there and pass.
 5. Seen once, cause not found: after a `/reload-plugins` that re-read the mod's folder, the line was gone in a desktop session and came back only when the app was restarted. The same files draw on a fresh start, and a later reload that re-read the folder with only tests and texts changed kept the line. The README now says to restart after an update.
 6. A session that draws no line (started with `-p` or by a program) still asks for the usage once it lives longer than the first wait, and can send a report.
 7. Two checks of one session that overlap can lose one log line; the figures and the line are not touched.

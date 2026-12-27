@@ -1,8 +1,32 @@
-# Usage
+# Claude Usage Mod
 
-A Claude Code mod that keeps your plan usage in view: one dim line, right-aligned, in the band directly above the chat text field.
+[![ci](https://github.com/deiansp/claude-usage-mod/actions/workflows/ci.yml/badge.svg)](https://github.com/deiansp/claude-usage-mod/actions/workflows/ci.yml)
+
+A mod for Claude Code that keeps your plan limits in view while you work: one dim line above the chat text field, in the terminal and in the desktop app. It shows how much of your 5-hour and weekly limits is used, when they reset, how full the context is, and how long the prompt cache stays warm.
 
 ![The usage line above the chat text field in the desktop app](docs/images/usage-line.png)
+
+## Why
+
+Claude Code tells you about a limit when you hit it. To see where you stand before that, you have to stop and open the usage view. This mod puts the same figures where you already look, next to how much of the period has passed, so you can see at a glance whether you are spending faster than the clock.
+
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install usage --marketplace deiansp/claude-usage-mod
+```
+
+From a shell:
+
+```bash
+claude plugin install usage --marketplace deiansp/claude-usage-mod
+```
+
+In the desktop app, where `/plugin` does not run: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `deiansp/claude-usage-mod`, then **Add plugin**.
+
+Needs a claude.ai subscription login (Pro, Max, Ultra, Team or Enterprise). With an API key or a third-party provider there is no usage figure and the line says so.
 
 ## Examples
 
@@ -67,33 +91,21 @@ If its first call fails, it shows the warning until the next try:
 | Fab | Weekly limit scoped to Fable, used % |
 | used | Enterprise only: monthly spend cap used %, shown instead of Week and Fab |
 
-## Install
-
-At the prompt of a terminal session:
-
-```
-/plugin install usage --marketplace deiansp/claude-usage-mod
-```
-
-From a shell:
-
-```bash
-claude plugin install usage --marketplace deiansp/claude-usage-mod
-```
-
-In the desktop app, where `/plugin` does not run: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `deiansp/claude-usage-mod`, then **Add plugin**.
-
-Needs a claude.ai subscription login (Pro, Max, Ultra, Team or Enterprise). With an API key or a third-party provider there is no usage figure and the line says so.
-
 ## How it works
 
-- **Login:** `$.session.authorize()` gives the mod an opaque handle; `$.http.fetch(url, { auth })` makes Claude Code add its own login header. The mod never sees the token.
-- **API:** `GET https://api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`. It is undocumented, so its shape can change without notice.
-- **Shared fetch:** all sessions on one machine with the same account type share one copy of the numbers in the mod's `$.store`, refreshed when older than 5 minutes, by one session at a time. The reply does not say whose account it is, so two different logins of the same type on one machine (two weekly plans, say) share that copy too, and each can show the other's figures. A failed call sets a shared pause (`retry-after`, else 5 min, doubling to 1 h). Each new session learns its account type (weekly or spend) from one call of its own, after a random wait of 0–45 s.
-- **1Password requests (off by default, since 0.19.0):** `~/.local/bin/op service-account ratelimit --format json`, every 5 minutes by one session for the whole machine, and only in sessions where the setting is on. The check uses up no request (measured 2026-12-26). A failed read hides the part for 15 minutes. An `op` found on PATH is never run, because one that is not headless could open a sign-in prompt; nor is one under `/Users/Shared`, in any spelling.
-- **Display:** the line is kept in the session's `$.state` value `line`; a `ui.render` hook on `AbovePrompt` draws it as a dim `Text` at `size="footnote"` in a `Box width="100%" justifyContent="flex-end"`. It steps aside while a survey holds the band.
-- **Logs:** every API call is written to `~/.claude/usage-log/<UTC day>/<session id>.jsonl`; a once-a-minute check goes to `.ticks.jsonl` next to it, unless it only found the shared copy fresh. A line holds the time and time zone offset, the session's id and folder, the mod's version, what started the call, how long it took, the account type, the reply's status, rate-limit headers and figures, the error text and pause of a failed call, and the start of a reply the mod could not read; nothing of it leaves the machine (on Windows `%USERPROFILE%\.claude\usage-log\…`, since 0.16.2). Once a day the mod deletes its log files that are more than 7 days old, without asking. It touches only `.jsonl` files in that folder's day folders, and a day folder it has emptied. `bin/usage-per-minute.sh [YYYY-MM-DD …]` (bash + jq) sums them up per minute.
-- ⚠️ **Error reports (on by default, since 0.19.0):** when the line shows a warning, or the usage reply cannot be read, the mod tells its author through a [Sentry](https://sentry.io) project in the EU datacenter, at most once an hour per warning type and machine. Sent: warning type (such as `http-429`), the time, mod version, app (`terminal`, `desktop`, `mobile`, `vscode` or `unknown`), account type (`weekly`, `spend` or `unknown`), plan (`pro`, `max`, `ultra`, `enterprise`, `api-key` or `unknown`), operating system (`macos`, `windows`, `wsl`, `linux` or `unknown`) and a random install number. The plan is worked out from which limits the usage reply holds, so it can be wrong: a Team plan can look like `pro`. Not sent: names, emails, folders, chat content, usage or spend figures. Like any web request, the report comes from your IP address; the project is set not to store it, and to remove the city, region and country that Sentry derives from it. To switch it off, see [Switch off error reports](#switch-off-error-reports).
+- **Where the figures come from:** the mod asks Anthropic's usage address for your plan. It is undocumented, so it can change without notice. Claude Code adds your login to the request; the mod never sees the token.
+- **How often:** about every 5 minutes, and only one session asks. All sessions on the computer share the answer, so ten open chats do not make ten requests. A new session asks once for itself first, after a random wait of up to 45 seconds, to learn its type of plan. After a failed request the mod keeps the last figures, shows a warning and waits before it tries again (5 minutes, longer each time, up to 1 hour).
+- **Two logins on one computer:** two logins of the same kind (two weekly plans, say) share one saved answer, so each can show the other's figures.
+- **Context and cache:** these two come from the chat itself, with no request. They are measured again after each answer and every minute.
+- **1Password requests (off by default):** read from `~/.local/bin/op` every 5 minutes, and only when you switch it on. The mod never runs an `op` from your PATH, because one that is not headless could open a sign-in prompt.
+- **Logs:** each request is logged in `~/.claude/usage-log/` (on Windows `%USERPROFILE%\.claude\usage-log\`), one folder per day. Nothing of it leaves the computer, and the mod deletes its logs after 7 days. `bin/usage-per-minute.sh` sums them up.
+- ⚠️ **Error reports (on by default):** when the line shows a warning, or the usage reply cannot be read, the mod tells its author through a [Sentry](https://sentry.io) project in the EU datacenter, at most once an hour per warning type and machine.
+  - Sent: warning type (such as `http-429`), the time, mod version, app (`terminal`, `desktop`, `mobile`, `vscode` or `unknown`), account type (`weekly`, `spend` or `unknown`), plan (`pro`, `max`, `ultra`, `enterprise`, `api-key` or `unknown`), operating system (`macos`, `windows`, `wsl`, `linux` or `unknown`) and a random install number. The plan is worked out from the limits in the usage reply, so it can be wrong: a Team plan can look like `pro`.
+  - Not sent: names, emails, folders, chat content, usage or spend figures.
+  - Like any web request, the report comes from your IP address; the project is set not to store it, and to remove the city, region and country that Sentry derives from it.
+  - To switch it off, see [Switch off error reports](#switch-off-error-reports).
+
+How the code decides when to ask, wait and report is in [AGENTS.md](AGENTS.md#how-the-code-works).
 
 ## Switch off error reports
 
@@ -156,6 +168,14 @@ Back to the published version:
 claude plugin marketplace add deiansp/claude-usage-mod
 ```
 
+If Claude Code refuses that because the entry still names your folder, remove the entry first, then add and install again. The removal uninstalls the mod and deletes its saved settings:
+
+```bash
+claude plugin marketplace remove claude-usage-mod
+claude plugin marketplace add deiansp/claude-usage-mod
+claude plugin install usage@claude-usage-mod
+```
+
 Checks:
 
 ```bash
@@ -167,9 +187,10 @@ Then `/reload-plugins` in a session.
 
 ## Changes
 
-- 0.19.0: the line is split into groups with ` ┆ `: session (cache, 1Password requests, context), 5-hour limit, week. New: the 5-hour limit with its own ◷ and ↺. Enterprise shows `used: 12.3%` instead of `$12.3%`, and one ◷ figure instead of two. `Fable` is now `Fab`, and `ꄗ 23/1000` is now `ꄗ23/1000`. The context figure is measured against the auto-compact window, no longer always against the model's full window, and shows its size when it is the smaller one. Warnings are reported to the author, with a switch to turn that off (see How it works). The 1Password requests are now off until you switch them on (see Show 1Password requests). A session without a claude.ai login, or on an API key, no longer delays the first figures of the other sessions. A new session whose first call fails shows the warning, not only `…`. Checks that find nothing new are no longer logged (95% of the lines on one day), and logs more than 7 days old are deleted once a day.
-- 0.17.0: `ꄗ 23/1000` before the context figure: 1Password service-account requests used and the daily limit.
-- 0.16.2: a new session shows `…` instead of `Week – · Fable –` until its first figures arrive (it waits a random 0–45 s, so sessions opened together do not hit the rate limit); on Windows the logs go to `%USERPROFILE%\.claude\usage-log`, not into the plugin cache.
+- 0.20.0: CI on GitHub (Linux and Windows), housekeeping.
+- 0.19.0: the line in groups, the 5-hour limit, error reports, log clean-up.
+- 0.17.0: 1Password requests in the line.
+- 0.16.2: `…` until the first figures arrive; logs on Windows in the home folder.
 - 0.16.1: first release in this repository.
 
 ## To do

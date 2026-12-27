@@ -289,18 +289,21 @@ function fakeEngine(on: On, reply: string, store: Map<string, { value: unknown; 
   on('fs.read', () => { throw new Error('none') })
   const written: string[] = []
   const texts: string[] = []
-  on('fs.write', (_, e) => { written.push(e.path); texts.push(JSON.stringify(e)); return { value: undefined } })
+  // Paths are recorded with `/`: on a Windows checkout the mod writes them with `\\`.
+  const slash = (p: string) => p.replace(/\\/g, '/')
+  on('fs.write', (_, e) => { written.push(slash(e.path)); texts.push(JSON.stringify(e)); return { value: undefined } })
   // Never the real log folder: `logs` stands in for it, and removals are only recorded.
   const logs: Record<string, FakeEntry[]> = {}
   const listed: string[] = []
   const removed: string[] = []
   on('fs.list', (_, e) => {
-    listed.push(e.path)
-    const at = Object.keys(logs).find(k => (k === '' ? /usage-log$/.test(e.path) : e.path.endsWith(`usage-log/${k}`)))
+    const path = slash(e.path)
+    listed.push(path)
+    const at = Object.keys(logs).find(k => (k === '' ? /usage-log$/.test(path) : path.endsWith(`usage-log/${k}`)))
     if (at === undefined) throw new Error('ENOENT')
     return { value: logs[at]!.map(x => ({ size: 0, mtimeMs: 0, isLink: x.kind === 'other', ...x })) }
   })
-  on('fs.remove', (_, e) => { removed.push(e.path.replace(/^.*usage-log\//, '')); return { value: undefined } })
+  on('fs.remove', (_, e) => { removed.push(slash(e.path).replace(/^.*usage-log\//, '')); return { value: undefined } })
   // What Sentry answers, and the headers of the usage reply; a test may change both.
   const sentry = { ok: true }
   const replyHeaders: Record<string, string> = {}
@@ -423,8 +426,22 @@ test('1Password requests stand right before the context figure on every kind of 
 })
 
 const OP_ON = { options: { onePasswordRequests: true } }
+/** The 1Password part takes the home folder from the plugin's own path (`homeFrom`). A checkout outside such a folder,
+ * as on Windows, has none: there the mod never runs op, and the tests that need op to run have nothing to check. */
+const HAS_HOME = homeFrom((import.meta as unknown as { url: string }).url.replace(/^file:\/\//, '')) !== undefined
+
+test('a plugin path without a home folder never runs op', OP_ON, async ($, on) => {
+  if (HAS_HOME) return
+  const store = new Map<string, { value: unknown; version: number }>()
+  const f = fakeEngine(on, REPLY, store, RATELIMIT)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (let i = 0; i < 40; i++) await settle()
+  expect(f.ran.length).toBe(0)
+  expect(f.drawn.some(d => d.includes('ꄗ'))).toBe(false)
+})
 
 test('the counter is read with the headless op only, shared, and drawn', OP_ON, async ($, on) => {
+  if (!HAS_HOME) return
   const store = new Map<string, { value: unknown; version: number }>()
   const f = fakeEngine(on, REPLY, store, RATELIMIT)
 
@@ -439,6 +456,7 @@ test('the counter is read with the headless op only, shared, and drawn', OP_ON, 
 })
 
 test('1Password requests and thursday work side by side', { options: { onePasswordRequests: true, thursday: true } }, async ($, on) => {
+  if (!HAS_HOME) return
   const store = new Map<string, { value: unknown; version: number }>()
   const f = fakeEngine(on, ENTERPRISE, store, RATELIMIT)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -459,6 +477,7 @@ test('a fresh shared counter is drawn without running op', OP_ON, async ($, on) 
 })
 
 test('without a headless op the part is left out and the next try waits', OP_ON, async ($, on) => {
+  if (!HAS_HOME) return
   const store = new Map<string, { value: unknown; version: number }>()
   const f = fakeEngine(on, REPLY, store)
 
@@ -780,6 +799,7 @@ test('a session on an API key asks for no plan limits and holds up nobody', asyn
 })
 
 test('a busy store while drawing does not stop the rest of the check', OP_ON, async ($, on) => {
+  if (!HAS_HOME) return
   const store = new Map<string, { value: unknown; version: number }>()
   on('state.get', (_, e, next) => (e.key === 'accountKey' ? { value: { value: 'weekly', version: 1 } } : next(e)))
   const f = fakeEngine(on, REPLY, store, RATELIMIT)

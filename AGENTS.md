@@ -45,7 +45,49 @@ claude plugin validate .
 - Both must pass after every change. `validate` passes with warnings.
 - Layout changes: update the expected lines in `tests/usage.test.tsx` by hand and read each one. They are the specification.
 - **No live `claude -p` runs to try things.** Each new session calls Anthropic's usage API, which soon answers 429 and pauses the line of every session on the machine for up to an hour.
+- GitHub runs the same checks on every push to `main` and every pull request, on Linux and Windows (`.github/workflows/ci.yml`). macOS is left out: GitHub cancelled both tries of 2026-12-27 after 15 minutes without a machine. The workflow pins the Claude Code version: raise it there when the tests need a newer one. The README shows the result as a badge.
 - An agent cannot see the band above the text field. Ask the user for a screenshot; never claim how it looks.
+
+## Test the CI before a release
+
+The checks on GitHub run only on code that is on GitHub. To see them pass before a release, without touching `main`:
+
+1. **Build a test branch in a separate folder.** Never switch branches in a working copy that open sessions load.
+
+```bash
+git fetch origin
+git worktree add /path/outside/the/project/ci-test -b ci-test origin/main
+```
+
+2. **Copy in only what is to be tested**, such as `.github/workflows/ci.yml` and `tests/`. No unreleased code of the mod: the branch is public. Run `claude plugin test .` in that folder first.
+3. **Commit, push, open a draft pull request.** A pull request runs the workflow file of its own branch.
+
+```bash
+git push -u origin ci-test
+gh pr create --draft --base main --head ci-test
+gh pr checks <number> --watch
+```
+
+4. **Read a failed job** while the other jobs still run (`gh run view --log-failed` answers only when the whole run is over):
+
+```bash
+gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job id>/logs
+```
+
+5. **Clean up:** close the pull request without merging, archive it (its page: "Archive pull request"; then visitors get a 404, and it is kept, not deleted), delete the branch on GitHub and locally, remove the worktree. A pull request cannot be deleted.
+
+```bash
+gh pr close <number>
+git push origin --delete ci-test
+git worktree remove /path/outside/the/project/ci-test
+git branch -D ci-test
+```
+
+What such a test found on Windows, to keep in mind for new tests:
+
+- The mod writes its paths with `\` on a Windows checkout. The tests' fake file system records every path with `/`; compare paths only through it.
+- The mod takes the home folder from its own path and knows only macOS and Linux homes. In a checkout without one (Windows, or any folder outside a home), `op` is never run: a test that needs `op` to run starts with `if (!HAS_HOME) return`.
+- A fix for a failed check goes into the tests of the working copy and of the test branch alike.
 
 ## How the code works
 
@@ -168,6 +210,14 @@ The files:
     <session id>.jsonl             API calls
     <session id>.ticks.jsonl       checks that found more than a fresh copy
 ```
+
+### 5. Technical details that the README leaves out
+
+- 5.1. **The call:** `GET https://api.anthropic.com/api/oauth/usage` with the header `anthropic-beta: oauth-2025-04-20`. `$.session.authorize()` gives the mod an opaque handle, and `$.http.fetch(url, { auth })` makes Claude Code add its own login header.
+- 5.2. **The display:** the line is kept in the session's `$.state` value `line`; a `ui.render` hook on `AbovePrompt` draws it as a dim `Text` at `size="footnote"` in a `Box width="100%" justifyContent="flex-end"`. It steps aside while a survey holds the band.
+- 5.3. **1Password:** `~/.local/bin/op service-account ratelimit --format json`, every 5 minutes by one session for the whole machine, only in sessions where the setting is on. The check uses up no request (measured 2026-12-26). A failed read hides the part for 15 minutes.
+- 5.4. **A line in the API log holds:** the time and time zone offset, the session's id and folder, the mod's version, what started the call, how long it took, the account type, the reply's status, rate-limit headers and figures, the error text and pause of a failed call, and the start of a reply the mod could not read.
+- 5.5. **The log script** (bash + jq, takes `[YYYY-MM-DD …]`): `bin/usage-per-minute.sh` sums the logs up per minute.
 
 ## Traps
 

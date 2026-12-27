@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Limits, Requests } from '../types'
 
 const URL = 'https://api.anthropic.com/api/oauth/usage'
-const VERSION = '0.19.0'
+const VERSION = '0.20.0'
 /** Where alerts are reported: the author's Sentry project (EU). The key is public by design: it can only submit events. */
 const SENTRY_URL = 'https://o4512668533194752.ingest.de.sentry.io/api/4512668587589712/envelope/'
 const SENTRY_KEY = '824c4bcead7c26bb194e46a5b9bbcc60'
