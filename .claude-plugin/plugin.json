@@ -1,0 +1,27 @@
+{
+  "name": "usage",
+  "version": "0.19.0",
+  "description": "Prompt-cache countdown, 5-hour limit, weekly limit, weekly Fable limit, reset countdown (or the Enterprise monthly spend), 1Password requests used (optional) and context % in the band above the chat text field.",
+  "author": {
+    "name": "Deian Petkov"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "network": {
+    "hosts": ["api.anthropic.com", "o4512668533194752.ingest.de.sentry.io"]
+  },
+  "userConfig": {
+    "errorReports": {
+      "type": "boolean",
+      "title": "Send error reports",
+      "description": "When the line shows a warning, or the usage reply cannot be read, tell the mod's author: warning type, the time, mod version, app, account type (weekly, spend or unknown), plan (such as max or enterprise), operating system and a random install number. No names, folders, locations, chat content or usage figures.",
+      "default": true
+    },
+    "onePasswordRequests": {
+      "type": "boolean",
+      "title": "Show 1Password requests",
+      "description": "Run ~/.local/bin/op every 5 minutes and show the service-account requests used. Switch it on only where that op is headless and never asks you to sign in.",
+      "default": false
+    }
+  }
+}

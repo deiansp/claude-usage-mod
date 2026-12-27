@@ -1,0 +1,5 @@
+{
+  "name": "claude-usage-mod",
+  "owner": { "name": "Deian Petkov" },
+  "plugins": [{ "name": "usage", "source": "./" }]
+}
